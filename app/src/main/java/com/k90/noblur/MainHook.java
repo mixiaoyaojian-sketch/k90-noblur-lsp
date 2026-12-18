@@ -21,7 +21,7 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
 public class MainHook implements IXposedHookLoadPackage {
     private static final String TAG = "K90NoBlur";
     private static final String SYSTEMUI = "com.android.systemui";
-    private static int CAP = 2;
+    private static int CAP = 8;
 
     @Override
     public void handleLoadPackage(final XC_LoadPackage.LoadPackageParam lpparam) throws Throwable {
@@ -139,11 +139,11 @@ public class MainHook implements IXposedHookLoadPackage {
     }
 
     private static int readConfig() {
-        int v = 2;
+        int v = 8;
         try {
             Class<?> sp = Class.forName("android.os.SystemProperties");
             String s = (String) sp.getMethod("get", String.class, String.class)
-                    .invoke(null, "persist.sys.k90_noblur_radius", "2");
+                    .invoke(null, "persist.sys.k90_noblur_radius", "8");
             v = Integer.parseInt(s.trim());
         } catch (Throwable ignored) {}
         if (v < 0) v = 0;
