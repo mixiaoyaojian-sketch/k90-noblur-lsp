@@ -10,8 +10,8 @@ android {
         applicationId = "com.k90.noblur"
         minSdk = 26
         targetSdk = 34
-        versionCode = 21
-        versionName = "1.20"
+        versionCode = 22
+        versionName = "1.21"
     }
 
     signingConfigs {
