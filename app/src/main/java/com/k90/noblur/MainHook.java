@@ -34,7 +34,6 @@ public class MainHook implements IXposedHookLoadPackage {
                 log("coloros/oxygenos detected: v1.21 minimal hook (setBlurAmount->0 + opaque bg)");
                 colorosSafeHook(lpparam);
                 return;
-                return;
             }
         } catch (Throwable t) {
             log("coloros detect failed: " + t);
