@@ -9,58 +9,56 @@ import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
 /**
- * K90 透明系统界面 v1.7 — 默认半径 5：保留玻璃材质+一点点磨砂透窗，可用属性调档（0=纯玻璃、20=明显模糊）
- *
- * v1.3 全清零 => 完全透明，但没了玻璃质感。v1.4 改为：
- *  - 不再动 setMiGlass / setMiViewMaterialType / 各种 blurMode（玻璃着色/折射保留）
- *  - 只把模糊半径参数 clamp 到 CAP（默认 20，可用系统属性
- *    persist.sys.k90_noblur_radius 调整，0 = 回到全透明）
- *  - 覆盖 RenderEffect / SurfaceControl.Transaction / View / RenderNode /
- *    BackgroundBlurDrawable / LayoutParams 的半径入口
+ * 透明系统界面 v1.11
+ *  - K90 (HyperOS 4): 保留 MiGlass 玻璃 + 一点磨砂(半径 cap, 默认 8)，去掉图标/玻璃投影
+ *  - 一加 Ace 5 (ColorOS): 通用 hook + ColorOS posteffect 模糊体系(ContinuousBlurDrawable 等)处理
  */
 public class MainHook implements IXposedHookLoadPackage {
     private static final String TAG = "K90NoBlur";
     private static final String SYSTEMUI = "com.android.systemui";
+    private static final String LAUNCHER = "com.miui.home";
     private static int CAP = 8;
 
     @Override
     public void handleLoadPackage(final XC_LoadPackage.LoadPackageParam lpparam) throws Throwable {
-        if (!SYSTEMUI.equals(lpparam.packageName) && !"android".equals(lpparam.packageName)) return;
+        final String pkg = lpparam.packageName;
+        if (!SYSTEMUI.equals(pkg) && !"android".equals(pkg) && !LAUNCHER.equals(pkg)) return;
         CAP = readConfig();
-        log("loading in " + lpparam.packageName + " (glass radius cap=" + CAP + ")");
+        log("loading in " + pkg + " (glass radius cap=" + CAP + ")");
 
-        // OnePlus/ColorOS 兼容：SystemUI 根据 debug.systemui.gaussblur_level 决定模糊档位
-        // (3 = 纯色无模糊；参考 matte / NukeColoros 的 ColorOS 方案)
+        // ===== 去掉投影/阴影（图标阴影、玻璃阴影）=====
+        try {
+            XposedBridge.hookAllMethods(RenderEffect.class, "createDropShadowEffect", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    for (int i = 0; i < param.args.length; i++) {
+                        if (param.args[i] instanceof Float) param.args[i] = 0f;
+                    }
+                }
+            });
+            log("hooked RenderEffect.createDropShadowEffect (shadow -> 0)");
+        } catch (Throwable t) {
+            log("hook createDropShadowEffect failed: " + t);
+        }
+
+        // ===== ColorOS / 一加 Ace 5 检测 =====
+        boolean isOplus = false;
         try {
             String oplus = getProp("ro.build.version.oplusrom", "");
             String oplusDisp = getProp("ro.build.version.oplusrom.display", "");
-            if ((oplus != null && !oplus.isEmpty()) || (oplusDisp != null && !oplusDisp.isEmpty())) {
+            isOplus = (oplus != null && !oplus.isEmpty()) || (oplusDisp != null && !oplusDisp.isEmpty());
+            if (isOplus) {
                 setProp("debug.systemui.gaussblur_level", "3");
                 log("coloros/oxygenos detected: gaussblur_level -> 3");
             }
         } catch (Throwable t) {
-            log("coloros gaussblur_level set failed: " + t);
+            log("coloros detect/set failed: " + t);
         }
-        // ColorOS: Application.onCreate 时把活动模糊总开关关掉
-        try {
-            XposedHelpers.findAndHookMethod("android.app.Application", lpparam.classLoader, "onCreate", new XC_MethodHook() {
-                @Override
-                protected void afterHookedMethod(MethodHookParam param) {
-                    try {
-                        Object app = param.thisObject;
-                        Object cr = XposedHelpers.callMethod(app, "getContentResolver");
-                        XposedHelpers.callStaticMethod(XposedHelpers.findClass("android.provider.Settings$System", lpparam.classLoader), "putInt", cr, "system_material_blur_enable", 0);
-                        log("system_material_blur_enable -> 0");
-                    } catch (Throwable t) {
-                        log("system_material_blur_enable write failed: " + t);
-                    }
-                }
-            });
-        } catch (Throwable t) {
-            log("hook Application.onCreate failed: " + t);
+        if (isOplus) {
+            colorosHooks(lpparam);
         }
 
-        // 1) RenderEffect.createBlurEffect(...) -> clamp 半径
+        // ===== 通用 AOSP 模糊半径 clamp =====
         try {
             XposedBridge.hookAllMethods(RenderEffect.class, "createBlurEffect", new XC_MethodHook() {
                 @Override
@@ -78,31 +76,95 @@ public class MainHook implements IXposedHookLoadPackage {
             log("hook RenderEffect failed: " + t);
         }
 
-        // 2) SurfaceControl$Transaction 半径入口（保留 mode）
         Class<?> tx = findClassSafe("android.view.SurfaceControl$Transaction", lpparam.classLoader);
         if (tx != null) clampRadius(tx, new String[]{
             "setBackgroundBlurRadius", "setBlurRadius", "setMiGlassBlurRadius", "setMiBackgroundBlurRadius"
         });
 
-        // 3) View 半径入口（保留 setMiGlass / material / blurMode）
         Class<?> view = findClassSafe("android.view.View", lpparam.classLoader);
         if (view != null) clampRadius(view, new String[]{
             "setMiGlassBlurRadius", "setMiBackgroundBlurRadius", "setBgBlurRadius"
         });
 
-        // 4) RenderNode 半径入口（保留 setMiGlass）
         Class<?> rn = findClassSafe("android.graphics.RenderNode", lpparam.classLoader);
         if (rn != null) clampRadius(rn, new String[]{"setBackgroundBlurRadius", "setBlurRadius"});
 
-        // 5) BackgroundBlurDrawable.setBlurRadius
         Class<?> bbd = findClassSafe("android.graphics.drawable.BackgroundBlurDrawable", lpparam.classLoader);
         if (bbd != null) clampRadius(bbd, new String[]{"setBlurRadius"});
 
-        // 6) LayoutParams.setBlurBehindRadius
         Class<?> lp = findClassSafe("android.view.WindowManager$LayoutParams", lpparam.classLoader);
         if (lp != null) clampRadius(lp, new String[]{"setBlurBehindRadius"});
 
         log("all hooks installed (glass kept, radius cap=" + CAP + ")");
+    }
+
+    // ================= ColorOS 专属 =================
+    private static void colorosHooks(final XC_LoadPackage.LoadPackageParam lpparam) {
+        // 1) 把 Oplus 模糊 Drawable 的 draw 变成空操作（模糊不再画出来）
+        String[] blurDrawables = {
+            "com.oplus.posteffect.drawable.ContinuousBlurDrawable",
+            "com.oplus.posteffect.drawable.BlurDrawable",
+            "com.oplus.posteffect.drawable.AutoBlurDrawable",
+            "com.oplus.posteffect.drawable.BlendWallpaperBlurDrawable",
+            "com.oplus.posteffect.drawable.BlurDrawableFactory"
+        };
+        for (String cn : blurDrawables) {
+            Class<?> c = findClassSafe(cn, lpparam.classLoader);
+            if (c == null) continue;
+            try {
+                XposedBridge.hookAllMethods(c, "draw", new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam param) {
+                        param.setResult(null);
+                    }
+                });
+                log("coloros: noop draw -> " + c.getSimpleName());
+            } catch (Throwable t) {
+                log("coloros: hook draw failed " + cn + ": " + t);
+            }
+        }
+        // 2) 打印关键类方法名供下一步精确 hook
+        String[] dump = {
+            "com.oplus.posteffect.Blur",
+            "com.oplus.posteffect.manager.BlurDrawableManager",
+            "com.oplus.posteffect.drawable.BlurDrawableFactory",
+            "com.oplusos.systemui.common.blurability.ViewBlurProxy",
+            "com.oplus.systemui.panelanimation.platformblur.PlatformBlurManagerImpl",
+            "com.oplus.systemui.notification.blur.NotificationPlatFormBlurParamsManager",
+            "com.android.systemui.window.domain.interactor.WindowRootViewBlurInteractor",
+            "com.android.systemui.window.ui.DefaultBlurChoreographer"
+        };
+        for (String cn : dump) {
+            try {
+                Class<?> c = findClassSafe(cn, lpparam.classLoader);
+                if (c == null) { log("coloros: class not found " + cn); continue; }
+                StringBuilder sb = new StringBuilder();
+                for (java.lang.reflect.Method m : c.getDeclaredMethods()) {
+                    sb.append(m.getName()).append('/');
+                }
+                log("coloros: methods " + c.getSimpleName() + " = " + sb);
+            } catch (Throwable t) {
+                log("coloros: dump failed " + cn + ": " + t);
+            }
+        }
+        // 3) Application.onCreate 时把活动模糊总开关关掉
+        try {
+            XposedHelpers.findAndHookMethod("android.app.Application", lpparam.classLoader, "onCreate", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        Object app = param.thisObject;
+                        Object cr = XposedHelpers.callMethod(app, "getContentResolver");
+                        XposedHelpers.callStaticMethod(XposedHelpers.findClass("android.provider.Settings$System", lpparam.classLoader), "putInt", cr, "system_material_blur_enable", 0);
+                        log("system_material_blur_enable -> 0");
+                    } catch (Throwable t) {
+                        log("system_material_blur_enable write failed: " + t);
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            log("hook Application.onCreate failed: " + t);
+        }
     }
 
     private static void clampRadius(Class<?> cls, String[] names) {
@@ -128,16 +190,6 @@ public class MainHook implements IXposedHookLoadPackage {
         }
     }
 
-    private static String getProp(String name, String def) throws Throwable {
-        Class<?> sp = Class.forName("android.os.SystemProperties");
-        return (String) sp.getMethod("get", String.class, String.class).invoke(null, name, def);
-    }
-
-    private static void setProp(String name, String value) throws Throwable {
-        Class<?> sp = Class.forName("android.os.SystemProperties");
-        sp.getMethod("set", String.class, String.class).invoke(null, name, value);
-    }
-
     private static int readConfig() {
         int v = 8;
         try {
@@ -149,6 +201,16 @@ public class MainHook implements IXposedHookLoadPackage {
         if (v < 0) v = 0;
         if (v > 200) v = 200;
         return v;
+    }
+
+    private static String getProp(String name, String def) throws Throwable {
+        Class<?> sp = Class.forName("android.os.SystemProperties");
+        return (String) sp.getMethod("get", String.class, String.class).invoke(null, name, def);
+    }
+
+    private static void setProp(String name, String value) throws Throwable {
+        Class<?> sp = Class.forName("android.os.SystemProperties");
+        sp.getMethod("set", String.class, String.class).invoke(null, name, value);
     }
 
     private static Class<?> findClassSafe(String name, ClassLoader cl) {
