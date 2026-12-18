@@ -57,7 +57,8 @@ public class MainHook implements IXposedHookLoadPackage {
             String oplusDisp = getProp("ro.build.version.oplusrom.display", "");
             isOplus = (oplus != null && !oplus.isEmpty()) || (oplusDisp != null && !oplusDisp.isEmpty());
             if (isOplus) {
-                log("coloros/oxygenos detected: safe mode (no ColorOS-specific hooks)");
+                log("coloros/oxygenos detected: safe single hook (setBlurAmount)");
+                colorosSafeHook(lpparam);
             }
         } catch (Throwable t) {
             log("coloros detect/set failed: " + t);
@@ -101,6 +102,33 @@ public class MainHook implements IXposedHookLoadPackage {
         if (lp != null) clampRadius(lp, new String[]{"setBlurBehindRadius"});
 
         log("all hooks installed (glass kept, radius cap=" + CAP + ")");
+    }
+
+    // ===== v1.16 ColorOS 安全尝试：只把模糊强度置 0（不动开关/流程，避免黑屏） =====
+    private static void colorosSafeHook(final XC_LoadPackage.LoadPackageParam lpparam) {
+        try {
+            Class<?> vbp = findClassSafe("com.oplusos.systemui.common.blurability.ViewBlurProxy", lpparam.classLoader);
+            if (vbp == null) { log("coloros-safe: ViewBlurProxy not found"); return; }
+            XposedBridge.hookAllMethods(vbp, "setBlurAmount", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    for (int i = 0; i < param.args.length; i++) {
+                        if (param.args[i] instanceof Float) param.args[i] = 0f;
+                    }
+                }
+            });
+            XposedBridge.hookAllMethods(vbp, "setContrastBlurAmount", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    for (int i = 0; i < param.args.length; i++) {
+                        if (param.args[i] instanceof Float) param.args[i] = 0f;
+                    }
+                }
+            });
+            log("coloros-safe: hooked ViewBlurProxy.setBlurAmount -> 0");
+        } catch (Throwable t) {
+            log("coloros-safe hook failed: " + t);
+        }
     }
 
     // ================= ColorOS 专属 =================
