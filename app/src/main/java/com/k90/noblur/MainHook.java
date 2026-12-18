@@ -57,8 +57,8 @@ public class MainHook implements IXposedHookLoadPackage {
             String oplusDisp = getProp("ro.build.version.oplusrom.display", "");
             isOplus = (oplus != null && !oplus.isEmpty()) || (oplusDisp != null && !oplusDisp.isEmpty());
             if (isOplus) {
-                log("coloros/oxygenos detected: safe single hook (setBlurAmount)");
-                colorosSafeHook(lpparam);
+                log("coloros/oxygenos detected: safe mode (no ColorOS hooks; v1.16 setBlurAmount caused transparent cards)");
+
             }
         } catch (Throwable t) {
             log("coloros detect/set failed: " + t);
