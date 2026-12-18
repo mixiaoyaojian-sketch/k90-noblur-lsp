@@ -57,14 +57,10 @@ public class MainHook implements IXposedHookLoadPackage {
             String oplusDisp = getProp("ro.build.version.oplusrom.display", "");
             isOplus = (oplus != null && !oplus.isEmpty()) || (oplusDisp != null && !oplusDisp.isEmpty());
             if (isOplus) {
-                setProp("debug.systemui.gaussblur_level", "3");
-                log("coloros/oxygenos detected: gaussblur_level -> 3");
+                log("coloros/oxygenos detected: safe mode (no ColorOS-specific hooks)");
             }
         } catch (Throwable t) {
             log("coloros detect/set failed: " + t);
-        }
-        if (isOplus) {
-            colorosHooks(lpparam);
         }
 
         // ===== 通用 AOSP 模糊半径 clamp =====
