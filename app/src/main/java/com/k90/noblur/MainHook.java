@@ -31,7 +31,9 @@ public class MainHook implements IXposedHookLoadPackage {
             String oplus = getProp("ro.build.version.oplusrom", "");
             String oplusDisp = getProp("ro.build.version.oplusrom.display", "");
             if ((oplus != null && !oplus.isEmpty()) || (oplusDisp != null && !oplusDisp.isEmpty())) {
-                log("coloros/oxygenos detected: skip ALL hooks (module disabled on ColorOS)");
+                log("coloros/oxygenos detected: v1.21 minimal hook (setBlurAmount->0 + opaque bg)");
+                colorosSafeHook(lpparam);
+                return;
                 return;
             }
         } catch (Throwable t) {
@@ -101,21 +103,51 @@ public class MainHook implements IXposedHookLoadPackage {
         if (lp != null) clampRadius(lp, new String[]{"setBlurBehindRadius"});
 
         log("all hooks installed (glass kept, radius cap=" + CAP + ")");
-    }
+    // ===== v1.21：setBlurAmount->0（v1.16 已验证不崩）+ 给关联 View 铺不透明背景 =====
+    private static final java.util.WeakHashMap<Object, Boolean> K90_OPAQUE_DONE = new java.util.WeakHashMap<>();
 
-    // ===== v1.18 ColorOS 安全尝试2：只把 isBlurCurrentlySupported 置 false（走不透明纯色分支） =====
     private static void colorosSafeHook(final XC_LoadPackage.LoadPackageParam lpparam) {
         try {
-            Class<?> c = findClassSafe("com.android.systemui.window.domain.interactor.WindowRootViewBlurInteractor", lpparam.classLoader);
-            if (c == null) { log("coloros-safe: WindowRootViewBlurInteractor not found"); return; }
-            XposedBridge.hookAllMethods(c, "isBlurCurrentlySupported", new XC_MethodHook() {
+            Class<?> vbp = findClassSafe("com.oplusos.systemui.common.blurability.ViewBlurProxy", lpparam.classLoader);
+            if (vbp == null) { log("coloros-safe: ViewBlurProxy not found"); return; }
+            XposedBridge.hookAllMethods(vbp, "setBlurAmount", new XC_MethodHook() {
                 @Override
-                protected void afterHookedMethod(MethodHookParam param) { param.setResult(false); }
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    for (int i = 0; i < param.args.length; i++) {
+                        if (param.args[i] instanceof Float) param.args[i] = 0f;
+                    }
+                    applyOpaque(param.thisObject);
+                }
             });
-            log("coloros-safe: isBlurCurrentlySupported -> false");
+            XposedBridge.hookAllMethods(vbp, "setContrastBlurAmount", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    for (int i = 0; i < param.args.length; i++) {
+                        if (param.args[i] instanceof Float) param.args[i] = 0f;
+                    }
+                }
+            });
+            log("coloros-safe v1.21: setBlurAmount -> 0 + opaque background");
         } catch (Throwable t) {
             log("coloros-safe hook failed: " + t);
         }
+    }
+
+    private static void applyOpaque(Object proxy) {
+        try {
+            if (proxy == null) return;
+            synchronized (K90_OPAQUE_DONE) {
+                if (K90_OPAQUE_DONE.containsKey(proxy)) return;
+            }
+            Object view = XposedHelpers.callMethod(proxy, "getView");
+            if (view == null) return;
+            XposedHelpers.callMethod(view, "setBackgroundColor", 0xFF1F1F1F);
+            synchronized (K90_OPAQUE_DONE) { K90_OPAQUE_DONE.put(proxy, Boolean.TRUE); }
+        } catch (Throwable t) {
+            log("applyOpaque failed: " + t);
+        }
+    }
+
     }
 
     // ================= ColorOS 专属 =================
