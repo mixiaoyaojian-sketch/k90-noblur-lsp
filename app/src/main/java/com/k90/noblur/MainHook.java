@@ -26,6 +26,18 @@ public class MainHook implements IXposedHookLoadPackage {
         CAP = readConfig();
         log("loading in " + pkg + " (glass radius cap=" + CAP + ")");
 
+        // ===== ColorOS / 一加 检测：直接完全跳过（零 hook）=====
+        try {
+            String oplus = getProp("ro.build.version.oplusrom", "");
+            String oplusDisp = getProp("ro.build.version.oplusrom.display", "");
+            if ((oplus != null && !oplus.isEmpty()) || (oplusDisp != null && !oplusDisp.isEmpty())) {
+                log("coloros/oxygenos detected: skip ALL hooks (module disabled on ColorOS)");
+                return;
+            }
+        } catch (Throwable t) {
+            log("coloros detect failed: " + t);
+        }
+
         // ===== 关玻璃折射(拖影来源)，只保留纯模糊 =====
         final boolean keepGlass = keepGlass();
         if (!keepGlass) {
@@ -50,20 +62,6 @@ public class MainHook implements IXposedHookLoadPackage {
             log("hook createDropShadowEffect failed: " + t);
         }
 
-        // ===== ColorOS / 一加 Ace 5 检测 =====
-        boolean isOplus = false;
-        try {
-            String oplus = getProp("ro.build.version.oplusrom", "");
-            String oplusDisp = getProp("ro.build.version.oplusrom.display", "");
-            isOplus = (oplus != null && !oplus.isEmpty()) || (oplusDisp != null && !oplusDisp.isEmpty());
-            if (isOplus) {
-                log("coloros/oxygenos detected: safe mode v1.19 (NO ColorOS hooks at all)");
-
-
-            }
-        } catch (Throwable t) {
-            log("coloros detect/set failed: " + t);
-        }
 
         // ===== 通用 AOSP 模糊半径 clamp =====
         try {
