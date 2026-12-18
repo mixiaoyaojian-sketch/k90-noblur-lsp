@@ -26,6 +26,15 @@ public class MainHook implements IXposedHookLoadPackage {
         CAP = readConfig();
         log("loading in " + pkg + " (glass radius cap=" + CAP + ")");
 
+        // ===== 关玻璃折射(拖影来源)，只保留纯模糊 =====
+        final boolean keepGlass = keepGlass();
+        if (!keepGlass) {
+            Class<?> v = findClassSafe("android.view.View", lpparam.classLoader);
+            if (v != null) hookGlassZero(v);
+            Class<?> r = findClassSafe("android.graphics.RenderNode", lpparam.classLoader);
+            if (r != null) hookGlassZero(r);
+        }
+
         // ===== 去掉投影/阴影（图标阴影、玻璃阴影）=====
         try {
             XposedBridge.hookAllMethods(RenderEffect.class, "createDropShadowEffect", new XC_MethodHook() {
@@ -165,6 +174,29 @@ public class MainHook implements IXposedHookLoadPackage {
         } catch (Throwable t) {
             log("hook Application.onCreate failed: " + t);
         }
+    }
+
+    private static void hookGlassZero(Class<?> cls) {
+        try {
+            XposedBridge.hookAllMethods(cls, "setMiGlass", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    for (int i = 0; i < param.args.length; i++) {
+                        if (param.args[i] instanceof float[]) param.args[i] = new float[42];
+                    }
+                }
+            });
+            log("glass disabled: " + cls.getSimpleName() + ".setMiGlass -> zeros");
+        } catch (Throwable ignored) {}
+    }
+
+    private static boolean keepGlass() {
+        try {
+            Class<?> sp = Class.forName("android.os.SystemProperties");
+            String s = (String) sp.getMethod("get", String.class, String.class).invoke(null, "persist.sys.k90_noblur_glass", "0");
+            return "1".equals(s.trim());
+        } catch (Throwable ignored) {}
+        return false;
     }
 
     private static void clampRadius(Class<?> cls, String[] names) {
