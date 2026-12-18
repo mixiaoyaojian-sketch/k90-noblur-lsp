@@ -26,7 +26,7 @@ public class MainHook implements IXposedHookLoadPackage {
 
     @Override
     public void handleLoadPackage(final XC_LoadPackage.LoadPackageParam lpparam) throws Throwable {
-        if (!SYSTEMUI.equals(lpparam.packageName)) return;
+        if (!SYSTEMUI.equals(lpparam.packageName) && !"android".equals(lpparam.packageName)) return;
         log("loading in " + lpparam.packageName);
 
         // 1) RenderEffect.createBlurEffect(float, float, TileMode [, RenderEffect]) -> 半径 0
