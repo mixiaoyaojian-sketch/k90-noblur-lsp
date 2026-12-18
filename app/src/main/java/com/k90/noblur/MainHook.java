@@ -29,6 +29,19 @@ public class MainHook implements IXposedHookLoadPackage {
         CAP = readConfig();
         log("loading in " + lpparam.packageName + " (glass radius cap=" + CAP + ")");
 
+        // OnePlus/ColorOS 兼容：SystemUI 根据 debug.systemui.gaussblur_level 决定模糊档位
+        // (3 = 纯色无模糊；参考 matte / NukeColoros 的 ColorOS 方案)
+        try {
+            String oplus = getProp("ro.build.version.oplusrom", "");
+            String oplusDisp = getProp("ro.build.version.oplusrom.display", "");
+            if ((oplus != null && !oplus.isEmpty()) || (oplusDisp != null && !oplusDisp.isEmpty())) {
+                setProp("debug.systemui.gaussblur_level", "3");
+                log("coloros/oxygenos detected: gaussblur_level -> 3");
+            }
+        } catch (Throwable t) {
+            log("coloros gaussblur_level set failed: " + t);
+        }
+
         // 1) RenderEffect.createBlurEffect(...) -> clamp 半径
         try {
             XposedBridge.hookAllMethods(RenderEffect.class, "createBlurEffect", new XC_MethodHook() {
@@ -95,6 +108,16 @@ public class MainHook implements IXposedHookLoadPackage {
                 log("hooked " + cls.getSimpleName() + "." + name + " (clamp)");
             } catch (Throwable ignored) {}
         }
+    }
+
+    private static String getProp(String name, String def) throws Throwable {
+        Class<?> sp = Class.forName("android.os.SystemProperties");
+        return (String) sp.getMethod("get", String.class, String.class).invoke(null, name, def);
+    }
+
+    private static void setProp(String name, String value) throws Throwable {
+        Class<?> sp = Class.forName("android.os.SystemProperties");
+        sp.getMethod("set", String.class, String.class).invoke(null, name, value);
     }
 
     private static int readConfig() {
