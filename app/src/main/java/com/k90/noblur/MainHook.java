@@ -21,7 +21,7 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
 public class MainHook implements IXposedHookLoadPackage {
     private static final String TAG = "K90NoBlur";
     private static final String SYSTEMUI = "com.android.systemui";
-    private static int CAP = 5;
+    private static int CAP = 2;
 
     @Override
     public void handleLoadPackage(final XC_LoadPackage.LoadPackageParam lpparam) throws Throwable {
@@ -40,6 +40,24 @@ public class MainHook implements IXposedHookLoadPackage {
             }
         } catch (Throwable t) {
             log("coloros gaussblur_level set failed: " + t);
+        }
+        // ColorOS: Application.onCreate 时把活动模糊总开关关掉
+        try {
+            XposedHelpers.findAndHookMethod("android.app.Application", lpparam.classLoader, "onCreate", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        Object app = param.thisObject;
+                        Object cr = XposedHelpers.callMethod(app, "getContentResolver");
+                        XposedHelpers.callStaticMethod(XposedHelpers.findClass("android.provider.Settings$System", lpparam.classLoader), "putInt", cr, "system_material_blur_enable", 0);
+                        log("system_material_blur_enable -> 0");
+                    } catch (Throwable t) {
+                        log("system_material_blur_enable write failed: " + t);
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            log("hook Application.onCreate failed: " + t);
         }
 
         // 1) RenderEffect.createBlurEffect(...) -> clamp 半径
@@ -121,11 +139,11 @@ public class MainHook implements IXposedHookLoadPackage {
     }
 
     private static int readConfig() {
-        int v = 5;
+        int v = 2;
         try {
             Class<?> sp = Class.forName("android.os.SystemProperties");
             String s = (String) sp.getMethod("get", String.class, String.class)
-                    .invoke(null, "persist.sys.k90_noblur_radius", "5");
+                    .invoke(null, "persist.sys.k90_noblur_radius", "2");
             v = Integer.parseInt(s.trim());
         } catch (Throwable ignored) {}
         if (v < 0) v = 0;
