@@ -28,3 +28,14 @@ bionic_material_supported 已实测压不住）。本模块 hook 4 个入口，�
 
 ## 日志
 LSPosed 日志里过滤 TAG `K90NoBlur`，能看到各项 hook 是否安装成功。
+
+## 一加 Ace 5 / ColorOS 兼容（v1.6）
+
+同一 APK 通用：LSPosed 作用域同样勾 **系统界面 + 系统框架**。
+- 通用 AOSP 层 hook（RenderEffect / BackgroundBlurDrawable / SurfaceControl / LayoutParams / RenderNode 半径 clamp）在 ColorOS 上同样生效
+- 检测到 ColorOS/OxygenOS（ro.build.version.oplusrom）时，模块会在 SystemUI 加载时尝试写入 `debug.systemui.gaussblur_level=3`（ColorOS 纯色无模糊档，参考 matte / NukeColoros 方案）；若因权限写不进，用 root 直接执行：
+  ```sh
+  setprop debug.systemui.gaussblur_level 3
+  pkill -f com.android.systemui   # 或软重启
+  ```
+- 若想保留玻璃感，同样可用 `persist.sys.k90_noblur_radius` 调模糊半径档位（默认 0）
