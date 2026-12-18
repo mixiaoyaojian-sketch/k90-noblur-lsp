@@ -62,16 +62,20 @@ public class MainHook implements IXposedHookLoadPackage {
 
         // 3) BackgroundBlurDrawable.setBlurRadius(int) -> 0
         try {
-            Class<?> bbd = XposedHelpers.findClass("android.graphics.drawable.BackgroundBlurDrawable", lpparam.classLoader);
-            XposedBridge.hookAllMethods(bbd, "setBlurRadius", new XC_MethodHook() {
-                @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
-                    if (param.args.length == 1 && param.args[0] instanceof Integer) {
-                        param.args[0] = 0;
+            Class<?> bbd = findClassSafe("android.graphics.drawable.BackgroundBlurDrawable", lpparam.classLoader);
+            if (bbd != null) {
+                XposedBridge.hookAllMethods(bbd, "setBlurRadius", new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam param) {
+                        if (param.args.length == 1 && param.args[0] instanceof Integer) {
+                            param.args[0] = 0;
+                        }
                     }
-                }
-            });
-            log("hooked BackgroundBlurDrawable.setBlurRadius");
+                });
+                log("hooked BackgroundBlurDrawable.setBlurRadius");
+            } else {
+                log("skip BackgroundBlurDrawable (class not found in this process)");
+            }
         } catch (Throwable t) {
             log("hook BackgroundBlurDrawable failed: " + t);
         }
@@ -93,6 +97,13 @@ public class MainHook implements IXposedHookLoadPackage {
         }
 
         log("all hooks installed");
+    }
+
+    private static Class<?> findClassSafe(String name, ClassLoader cl) {
+        try { return XposedHelpers.findClass(name, cl); } catch (Throwable ignored) {}
+        try { return XposedHelpers.findClass(name, null); } catch (Throwable ignored) {}
+        try { return Class.forName(name); } catch (Throwable ignored) {}
+        return null;
     }
 
     private static void log(String msg) {
