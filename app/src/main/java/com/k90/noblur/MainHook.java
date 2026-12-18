@@ -9,7 +9,7 @@ import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
 /**
- * K90 透明系统界面 v1.4 — 保留玻璃材质(MiGlass)，只把模糊半径“夹”到小值
+ * K90 透明系统界面 v1.5 — 保留玻璃材质(MiGlass)，模糊半径默认 0（纯玻璃无模糊），可用属性调档
  *
  * v1.3 全清零 => 完全透明，但没了玻璃质感。v1.4 改为：
  *  - 不再动 setMiGlass / setMiViewMaterialType / 各种 blurMode（玻璃着色/折射保留）
@@ -21,7 +21,7 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
 public class MainHook implements IXposedHookLoadPackage {
     private static final String TAG = "K90NoBlur";
     private static final String SYSTEMUI = "com.android.systemui";
-    private static int CAP = 20;
+    private static int CAP = 0;
 
     @Override
     public void handleLoadPackage(final XC_LoadPackage.LoadPackageParam lpparam) throws Throwable {
@@ -98,11 +98,11 @@ public class MainHook implements IXposedHookLoadPackage {
     }
 
     private static int readConfig() {
-        int v = 20;
+        int v = 0;
         try {
             Class<?> sp = Class.forName("android.os.SystemProperties");
             String s = (String) sp.getMethod("get", String.class, String.class)
-                    .invoke(null, "persist.sys.k90_noblur_radius", "20");
+                    .invoke(null, "persist.sys.k90_noblur_radius", "0");
             v = Integer.parseInt(s.trim());
         } catch (Throwable ignored) {}
         if (v < 0) v = 0;
