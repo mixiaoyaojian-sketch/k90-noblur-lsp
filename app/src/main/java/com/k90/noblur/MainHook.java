@@ -132,6 +132,81 @@ public class MainHook implements IXposedHookLoadPackage {
                 log("coloros: hook draw failed " + cn + ": " + t);
             }
         }
+        // 1b) ViewBlurProxy：ColorOS 所有视图模糊的开关/强度入口
+        try {
+            Class<?> vbp = findClassSafe("com.oplusos.systemui.common.blurability.ViewBlurProxy", lpparam.classLoader);
+            if (vbp != null) {
+                XposedBridge.hookAllMethods(vbp, "setBlurEnabled", new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam param) {
+                        for (int i = 0; i < param.args.length; i++)
+                            if (param.args[i] instanceof Boolean) param.args[i] = false;
+                    }
+                });
+                XposedBridge.hookAllMethods(vbp, "getBlurEnabled", new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam param) { param.setResult(false); }
+                });
+                for (String m : new String[]{"setBlurAmount", "setContrastBlurAmount"}) {
+                    XposedBridge.hookAllMethods(vbp, m, new XC_MethodHook() {
+                        @Override
+                        protected void beforeHookedMethod(MethodHookParam param) {
+                            for (int i = 0; i < param.args.length; i++)
+                                if (param.args[i] instanceof Float) param.args[i] = 0f;
+                        }
+                    });
+                }
+                for (String m : new String[]{"applyBlurConfig", "applyConfigToPlatformBlur", "applyConfigToStaticBlur",
+                        "applyConfigToMotionBlur", "applyConfigToBlendWallpaper", "applyWindowBgBlur"}) {
+                    XposedBridge.hookAllMethods(vbp, m, new XC_MethodHook() {
+                        @Override
+                        protected void beforeHookedMethod(MethodHookParam param) { param.setResult(null); }
+                    });
+                }
+                log("coloros: ViewBlurProxy blur disabled");
+            } else {
+                log("coloros: ViewBlurProxy not found");
+            }
+        } catch (Throwable t) {
+            log("coloros: ViewBlurProxy hook failed: " + t);
+        }
+        // 1c) DefaultBlurChoreographer / WindowRootViewBlurInteractor
+        try {
+            Class<?> c = findClassSafe("com.android.systemui.window.ui.DefaultBlurChoreographer", lpparam.classLoader);
+            if (c != null) {
+                XposedBridge.hookAllMethods(c, "applyBlur", new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam param) { param.setResult(null); }
+                });
+                log("coloros: DefaultBlurChoreographer.applyBlur -> noop");
+            }
+        } catch (Throwable t) {}
+        try {
+            Class<?> c = findClassSafe("com.android.systemui.window.domain.interactor.WindowRootViewBlurInteractor", lpparam.classLoader);
+            if (c != null) {
+                XposedBridge.hookAllMethods(c, "requestBlurForShade", new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam param) { param.setResult(null); }
+                });
+                XposedBridge.hookAllMethods(c, "isBlurCurrentlySupported", new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam param) { param.setResult(false); }
+                });
+                log("coloros: WindowRootViewBlurInteractor blur -> off");
+            }
+        } catch (Throwable t) {}
+        // 1d) BlurDrawableManager.addBlurDrawable -> noop
+        try {
+            Class<?> c = findClassSafe("com.oplus.posteffect.manager.BlurDrawableManager", lpparam.classLoader);
+            if (c != null) {
+                XposedBridge.hookAllMethods(c, "addBlurDrawable", new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam param) { param.setResult(null); }
+                });
+                log("coloros: BlurDrawableManager.addBlurDrawable -> noop");
+            }
+        } catch (Throwable t) {}
+
         // 2) 打印关键类方法名供下一步精确 hook
         String[] dump = {
             "com.oplus.posteffect.Blur",
