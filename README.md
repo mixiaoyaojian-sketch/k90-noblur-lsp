@@ -19,6 +19,8 @@ bionic_material_supported 已实测压不住）。本模块 hook 4 个入口，�
 （或者本地有 Android Studio / gradle + JDK17 + Android SDK 也可以直接 `gradle assembleDebug`）
 
 ## 安装（手机端）
+
+> 作用域：**必须同时勾选 系统界面 (com.android.systemui) 和 系统框架 (android)**，改完用 k90-shade-fix 的「软重启(保root)」生效（临时root 不能硬重启）。
 1. 安装 app-debug.apk
 2. LSPosed 管理器 → 模块 → 启用「K90 透明系统界面」→ 作用域勾选 **系统界面 (com.android.systemui)**
 3. 软重启/重启 SystemUI（可用 k90-shade-fix 模块 WebUI 的「软重启(保root)」按钮）
