@@ -10,13 +10,26 @@ android {
         applicationId = "com.k90.noblur"
         minSdk = 26
         targetSdk = 34
-        versionCode = 10
-        versionName = "1.9"
+        versionCode = 11
+        versionName = "1.10"
+    }
+
+    signingConfigs {
+        create("stable") {
+            storeFile = rootProject.file("keystore.jks")
+            storePassword = "k90noblur123"
+            keyAlias = "k90noblur"
+            keyPassword = "k90noblur123"
+        }
     }
 
     buildTypes {
         getByName("release") {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("stable")
+        }
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("stable")
         }
     }
     compileOptions {
