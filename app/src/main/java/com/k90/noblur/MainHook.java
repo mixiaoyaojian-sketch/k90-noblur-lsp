@@ -103,6 +103,7 @@ public class MainHook implements IXposedHookLoadPackage {
         if (lp != null) clampRadius(lp, new String[]{"setBlurBehindRadius"});
 
         log("all hooks installed (glass kept, radius cap=" + CAP + ")");
+    }
     // ===== v1.21：setBlurAmount->0（v1.16 已验证不崩）+ 给关联 View 铺不透明背景 =====
     private static final java.util.WeakHashMap<Object, Boolean> K90_OPAQUE_DONE = new java.util.WeakHashMap<>();
 
@@ -148,7 +149,6 @@ public class MainHook implements IXposedHookLoadPackage {
         }
     }
 
-    }
 
     // ================= ColorOS 专属 =================
     private static void colorosHooks(final XC_LoadPackage.LoadPackageParam lpparam) {
