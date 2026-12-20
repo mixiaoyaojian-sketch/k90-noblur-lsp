@@ -31,8 +31,7 @@ public class MainHook implements IXposedHookLoadPackage {
             String oplus = getProp("ro.build.version.oplusrom", "");
             String oplusDisp = getProp("ro.build.version.oplusrom.display", "");
             if ((oplus != null && !oplus.isEmpty()) || (oplusDisp != null && !oplusDisp.isEmpty())) {
-                log("coloros/oxygenos detected: v1.21 minimal hook (setBlurAmount->0 + opaque bg)");
-                colorosSafeHook(lpparam);
+                log("coloros/oxygenos detected: skip ALL hooks (module disabled on ColorOS)");
                 return;
             }
         } catch (Throwable t) {
