@@ -31,7 +31,8 @@ public class MainHook implements IXposedHookLoadPackage {
             String oplus = getProp("ro.build.version.oplusrom", "");
             String oplusDisp = getProp("ro.build.version.oplusrom.display", "");
             if ((oplus != null && !oplus.isEmpty()) || (oplusDisp != null && !oplusDisp.isEmpty())) {
-                log("coloros/oxygenos detected: skip ALL hooks (module disabled on ColorOS)");
+                log("coloros/oxygenos detected: v1.23 minimal hook (setBlurAmount->0 + small-view opaque bg)");
+                colorosSafeHook(lpparam);
                 return;
             }
         } catch (Throwable t) {
@@ -140,8 +141,28 @@ public class MainHook implements IXposedHookLoadPackage {
             }
             Object view = XposedHelpers.callMethod(proxy, "getView");
             if (view == null) return;
+            int w = (Integer) XposedHelpers.callMethod(view, "getWidth");
+            int h = (Integer) XposedHelpers.callMethod(view, "getHeight");
+            if (w <= 0 || h <= 0) return; // 还没布局好，下次重试
+            int sw = 1080, sh = 2400;
+            try {
+                Class<?> resCls = Class.forName("android.content.res.Resources");
+                Object res = XposedHelpers.callStaticMethod(resCls, "getSystem");
+                Object dm = XposedHelpers.callMethod(res, "getDisplayMetrics");
+                sw = XposedHelpers.getIntField(dm, "widthPixels");
+                sh = XposedHelpers.getIntField(dm, "heightPixels");
+                if (sw <= 0 || sh <= 0) { sw = w; sh = h; }
+            } catch (Throwable ignored) {}
+            long area = (long) w * h;
+            long screenArea = (long) sw * sh;
+            if (area > screenArea * 6 / 10) {
+                log("applyOpaque: skip big view " + w + "x" + h);
+                synchronized (K90_OPAQUE_DONE) { K90_OPAQUE_DONE.put(proxy, Boolean.TRUE); }
+                return;
+            }
             XposedHelpers.callMethod(view, "setBackgroundColor", 0xFF1F1F1F);
             synchronized (K90_OPAQUE_DONE) { K90_OPAQUE_DONE.put(proxy, Boolean.TRUE); }
+            log("applyOpaque: painted " + w + "x" + h);
         } catch (Throwable t) {
             log("applyOpaque failed: " + t);
         }
