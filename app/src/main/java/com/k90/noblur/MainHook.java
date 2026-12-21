@@ -113,6 +113,7 @@ public class MainHook implements IXposedHookLoadPackage {
             XposedBridge.hookAllMethods(vbp, "setBlurAmount", new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) {
+                    if (isSlider(param.thisObject)) return; // 滑块类保持原样
                     for (int i = 0; i < param.args.length; i++) {
                         if (param.args[i] instanceof Float) param.args[i] = 0f;
                     }
@@ -122,15 +123,45 @@ public class MainHook implements IXposedHookLoadPackage {
             XposedBridge.hookAllMethods(vbp, "setContrastBlurAmount", new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) {
+                    if (isSlider(param.thisObject)) return;
                     for (int i = 0; i < param.args.length; i++) {
                         if (param.args[i] instanceof Float) param.args[i] = 0f;
                     }
                 }
             });
-            log("coloros-safe v1.21: setBlurAmount -> 0 + opaque background");
+            log("coloros-safe v1.25: setBlurAmount -> 0 (sliders keep original blur) + opaque background");
         } catch (Throwable t) {
             log("coloros-safe hook failed: " + t);
         }
+    }
+
+    private static int[] getViewSize(Object proxy) {
+        try {
+            Object view = XposedHelpers.callMethod(proxy, "getView");
+            if (view == null) return null;
+            int w = (Integer) XposedHelpers.callMethod(view, "getWidth");
+            int h = (Integer) XposedHelpers.callMethod(view, "getHeight");
+            if (w <= 0 || h <= 0) return null;
+            return new int[]{w, h};
+        } catch (Throwable t) { return null; }
+    }
+
+    private static int getScreenWidth() {
+        try {
+            Class<?> resCls = Class.forName("android.content.res.Resources");
+            Object res = XposedHelpers.callStaticMethod(resCls, "getSystem");
+            Object dm = XposedHelpers.callMethod(res, "getDisplayMetrics");
+            int sw = XposedHelpers.getIntField(dm, "widthPixels");
+            if (sw > 0) return sw;
+        } catch (Throwable ignored) {}
+        return 1080;
+    }
+
+    private static boolean isSlider(Object proxy) {
+        int[] sz = getViewSize(proxy);
+        if (sz == null) return false;
+        int w = sz[0], h = sz[1];
+        return h > w || w < getScreenWidth() / 4;
     }
 
     private static void applyOpaque(Object proxy) {
