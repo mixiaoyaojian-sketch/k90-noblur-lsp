@@ -157,6 +157,10 @@ public class MainHook implements IXposedHookLoadPackage {
             long screenArea = (long) sw * sh;
             if (area > screenArea * 6 / 10) {
                 log("applyOpaque: skip big view " + w + "x" + h);
+                return;
+            }
+            if (h > w || w < sw / 4) {
+                log("applyOpaque: skip slider view " + w + "x" + h);
                 synchronized (K90_OPAQUE_DONE) { K90_OPAQUE_DONE.put(proxy, Boolean.TRUE); }
                 return;
             }
