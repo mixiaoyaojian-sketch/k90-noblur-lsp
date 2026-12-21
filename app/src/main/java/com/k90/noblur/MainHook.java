@@ -129,6 +129,13 @@ public class MainHook implements IXposedHookLoadPackage {
                     }
                 }
             });
+            try {
+                XposedBridge.hookAllMethods(vbp, "applyConfigToPlatformBlur", new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam param) { param.setResult(null); }
+                });
+                log("coloros-safe v1.26: applyConfigToPlatformBlur -> noop (desktop shade blur)");
+            } catch (Throwable t) { log("applyConfigToPlatformBlur hook failed: " + t); }
             log("coloros-safe v1.25: setBlurAmount -> 0 (sliders keep original blur) + opaque background");
         } catch (Throwable t) {
             log("coloros-safe hook failed: " + t);
