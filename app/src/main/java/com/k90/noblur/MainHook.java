@@ -327,18 +327,33 @@ public class MainHook implements IXposedHookLoadPackage {
     }
 
     private static int readConfig() {
-        int v = 8;
+        int v = defaultRadius();
         try {
             Class<?> sp = Class.forName("android.os.SystemProperties");
-            String s = (String) sp.getMethod("get", String.class, String.class)
-                    .invoke(null, "persist.sys.k90_noblur_radius", "8");
-            v = Integer.parseInt(s.trim());
+            java.lang.reflect.Method get = sp.getMethod("get", String.class, String.class);
+            String s = (String) get.invoke(null, "persist.sys.k90_noblur_radius", "");
+            if (s != null && s.trim().length() > 0) {
+                v = Integer.parseInt(s.trim());
+            } else {
+                try {
+                    sp.getMethod("set", String.class, String.class).invoke(null, "persist.sys.k90_noblur_radius", String.valueOf(v));
+                } catch (Throwable ignored) {}
+            }
         } catch (Throwable ignored) {}
         if (v < 0) v = 0;
         if (v > 200) v = 200;
         return v;
     }
 
+    private static int defaultRadius() {
+        try {
+            Class<?> sp = Class.forName("android.os.SystemProperties");
+            String dev = (String) sp.getMethod("get", String.class, String.class).invoke(null, "ro.product.name", "");
+            if (dev == null) dev = "";
+            return ("annibale".equals(dev) || dev.toLowerCase().contains("k90")) ? 8 : 0;
+        } catch (Throwable ignored) {}
+        return 8;
+    }
     private static String getProp(String name, String def) throws Throwable {
         Class<?> sp = Class.forName("android.os.SystemProperties");
         return (String) sp.getMethod("get", String.class, String.class).invoke(null, name, def);
