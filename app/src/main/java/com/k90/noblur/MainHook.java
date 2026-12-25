@@ -41,13 +41,14 @@ public class MainHook implements IXposedHookLoadPackage {
         }
 
         // ===== 关玻璃折射(拖影来源)，只保留纯模糊 =====
-        // ===== 玻璃处理：K90 全清(去折射拖影)；其它 HyperOS 仅清折射项(保留高级材质玻璃，减轻重影) =====
+        // ===== 玻璃处理：K90 全清(去折射拖影)；其它 HyperOS 保持原样(保留高级材质玻璃) =====
         final boolean keepGlass = keepGlass();
-        Class<?> gv = findClassSafe("android.view.View", lpparam.classLoader);
-        if (gv != null) hookGlassZero(gv, keepGlass);
-        Class<?> gr = findClassSafe("android.graphics.RenderNode", lpparam.classLoader);
-        if (gr != null) hookGlassZero(gr, keepGlass);
-
+        if (!keepGlass) {
+            Class<?> gv = findClassSafe("android.view.View", lpparam.classLoader);
+            if (gv != null) hookGlassZero(gv);
+            Class<?> gr = findClassSafe("android.graphics.RenderNode", lpparam.classLoader);
+            if (gr != null) hookGlassZero(gr);
+        }
         // ===== 去掉投影/阴影（图标阴影、玻璃阴影）=====
         try {
             XposedBridge.hookAllMethods(RenderEffect.class, "createDropShadowEffect", new XC_MethodHook() {
@@ -284,7 +285,7 @@ public class MainHook implements IXposedHookLoadPackage {
         }
     }
 
-    private static void hookGlassZero(Class<?> cls, final boolean keepGlass) {
+    private static void hookGlassZero(Class<?> cls) {
         try {
             XposedBridge.hookAllMethods(cls, "setMiGlass", new XC_MethodHook() {
                 @Override
@@ -292,22 +293,12 @@ public class MainHook implements IXposedHookLoadPackage {
                     for (int i = 0; i < param.args.length; i++) {
                         if (param.args[i] instanceof float[]) {
                             float[] src = (float[]) param.args[i];
-                            float[] arr = new float[src.length];
-                            if (keepGlass) {
-                                // 其它 HyperOS：保留玻璃颜色/高光，仅清折射相关项（减轻重影）
-                                System.arraycopy(src, 0, arr, 0, src.length);
-                                int[] refr = {17, 23, 24, 32};
-                                for (int k = 0; k < refr.length; k++) {
-                                    if (refr[k] < arr.length) arr[refr[k]] = 0f;
-                                }
-                            }
-                            // !keepGlass (K90)：全 0（去折射拖影）
-                            param.args[i] = arr;
+                            param.args[i] = new float[src.length];
                         }
                     }
                 }
             });
-            log("glass hook on " + cls.getSimpleName() + " keepGlass=" + keepGlass);
+            log("glass disabled: " + cls.getSimpleName() + ".setMiGlass -> zeros");
         } catch (Throwable ignored) {}
     }
 
