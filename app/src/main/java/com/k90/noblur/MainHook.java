@@ -158,6 +158,17 @@ public class MainHook implements IXposedHookLoadPackage {
         return 1080;
     }
 
+    private static int getScreenHeight() {
+        try {
+            Class<?> resCls = Class.forName("android.content.res.Resources");
+            Object res = XposedHelpers.callStaticMethod(resCls, "getSystem");
+            Object dm = XposedHelpers.callMethod(res, "getDisplayMetrics");
+            int sh = XposedHelpers.getIntField(dm, "heightPixels");
+            if (sh > 0) return sh;
+        } catch (Throwable ignored) {}
+        return 2400;
+    }
+
     private static boolean isSlider(Object proxy) {
         int[] sz = getViewSize(proxy);
         if (sz == null) return false;
@@ -312,6 +323,8 @@ public class MainHook implements IXposedHookLoadPackage {
             int h = v.getHeight();
             if (w <= 0 || h <= 0) return false;
             int sw = getScreenWidth();
+            int sh = getScreenHeight();
+            if ((long) w * h * 5L >= (long) sw * sh) return false; // 大容器不算滑块
             return h > w || w < sw / 4;
         } catch (Throwable t) { return false; }
     }
