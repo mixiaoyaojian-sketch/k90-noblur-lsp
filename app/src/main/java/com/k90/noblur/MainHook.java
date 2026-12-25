@@ -41,13 +41,12 @@ public class MainHook implements IXposedHookLoadPackage {
         }
 
         // ===== 关玻璃折射(拖影来源)，只保留纯模糊 =====
+        // ===== 玻璃处理：K90 全清(去折射拖影)；其它 HyperOS 仅清折射项(保留高级材质玻璃，减轻重影) =====
         final boolean keepGlass = keepGlass();
-        if (!keepGlass) {
-            Class<?> v = findClassSafe("android.view.View", lpparam.classLoader);
-            if (v != null) hookGlassZero(v);
-            Class<?> r = findClassSafe("android.graphics.RenderNode", lpparam.classLoader);
-            if (r != null) hookGlassZero(r);
-        }
+        Class<?> gv = findClassSafe("android.view.View", lpparam.classLoader);
+        if (gv != null) hookGlassZero(gv, keepGlass);
+        Class<?> gr = findClassSafe("android.graphics.RenderNode", lpparam.classLoader);
+        if (gr != null) hookGlassZero(gr, keepGlass);
 
         // ===== 去掉投影/阴影（图标阴影、玻璃阴影）=====
         try {
@@ -285,17 +284,30 @@ public class MainHook implements IXposedHookLoadPackage {
         }
     }
 
-    private static void hookGlassZero(Class<?> cls) {
+    private static void hookGlassZero(Class<?> cls, final boolean keepGlass) {
         try {
             XposedBridge.hookAllMethods(cls, "setMiGlass", new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) {
                     for (int i = 0; i < param.args.length; i++) {
-                        if (param.args[i] instanceof float[]) param.args[i] = new float[42];
+                        if (param.args[i] instanceof float[]) {
+                            float[] src = (float[]) param.args[i];
+                            float[] arr = new float[src.length];
+                            if (keepGlass) {
+                                // 其它 HyperOS：保留玻璃颜色/高光，仅清折射相关项（减轻重影）
+                                System.arraycopy(src, 0, arr, 0, src.length);
+                                int[] refr = {17, 23, 24, 32};
+                                for (int k = 0; k < refr.length; k++) {
+                                    if (refr[k] < arr.length) arr[refr[k]] = 0f;
+                                }
+                            }
+                            // !keepGlass (K90)：全 0（去折射拖影）
+                            param.args[i] = arr;
+                        }
                     }
                 }
             });
-            log("glass disabled: " + cls.getSimpleName() + ".setMiGlass -> zeros");
+            log("glass hook on " + cls.getSimpleName() + " keepGlass=" + keepGlass);
         } catch (Throwable ignored) {}
     }
 
@@ -377,7 +389,7 @@ public class MainHook implements IXposedHookLoadPackage {
             Class<?> sp = Class.forName("android.os.SystemProperties");
             String dev = (String) sp.getMethod("get", String.class, String.class).invoke(null, "ro.product.name", "");
             if (dev == null) dev = "";
-            return ("annibale".equals(dev) || dev.toLowerCase().contains("k90")) ? 8 : 2;
+            return 8;
         } catch (Throwable ignored) {}
         return 8;
     }
