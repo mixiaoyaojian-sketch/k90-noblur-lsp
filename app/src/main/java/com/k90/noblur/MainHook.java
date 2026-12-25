@@ -1,6 +1,7 @@
 package com.k90.noblur;
 
 import android.graphics.RenderEffect;
+import android.view.View;
 
 import de.robv.android.xposed.IXposedHookLoadPackage;
 import de.robv.android.xposed.XC_MethodHook;
@@ -303,12 +304,25 @@ public class MainHook implements IXposedHookLoadPackage {
         return false;
     }
 
+    private static boolean isSliderView(Object obj) {
+        try {
+            if (!(obj instanceof View)) return false;
+            View v = (View) obj;
+            int w = v.getWidth();
+            int h = v.getHeight();
+            if (w <= 0 || h <= 0) return false;
+            int sw = getScreenWidth();
+            return h > w || w < sw / 4;
+        } catch (Throwable t) { return false; }
+    }
+
     private static void clampRadius(Class<?> cls, String[] names) {
         for (String name : names) {
             try {
                 XposedBridge.hookAllMethods(cls, name, new XC_MethodHook() {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam param) {
+                        if (isSliderView(param.thisObject)) return; // 滑块保持原半径
                         for (int i = 0; i < param.args.length; i++) {
                             Object a = param.args[i];
                             if (a instanceof Integer) {
@@ -350,7 +364,7 @@ public class MainHook implements IXposedHookLoadPackage {
             Class<?> sp = Class.forName("android.os.SystemProperties");
             String dev = (String) sp.getMethod("get", String.class, String.class).invoke(null, "ro.product.name", "");
             if (dev == null) dev = "";
-            return ("annibale".equals(dev) || dev.toLowerCase().contains("k90")) ? 8 : 0;
+            return ("annibale".equals(dev) || dev.toLowerCase().contains("k90")) ? 8 : 2;
         } catch (Throwable ignored) {}
         return 8;
     }
