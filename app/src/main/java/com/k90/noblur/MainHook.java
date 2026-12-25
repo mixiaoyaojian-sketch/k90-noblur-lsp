@@ -310,10 +310,8 @@ public class MainHook implements IXposedHookLoadPackage {
             s = (s == null) ? "" : s.trim();
             if ("1".equals(s)) return true;
             if ("0".equals(s)) return false;
-            // 未设置：K90(annibale) 默认关折射去拖影；其它 HyperOS 机型默认保留玻璃（高级材质）
-            String dev = (String) get.invoke(null, "ro.product.name", "");
-            if (dev == null) dev = "";
-            return !"annibale".equals(dev) && !dev.toLowerCase().contains("k90");
+            // 未设置：所有 HyperOS 默认关玻璃（透明、无重影、滑块正常）；想要玻璃可 setprop persist.sys.k90_noblur_glass 1
+            return false;
         } catch (Throwable ignored) {}
         return false;
     }
